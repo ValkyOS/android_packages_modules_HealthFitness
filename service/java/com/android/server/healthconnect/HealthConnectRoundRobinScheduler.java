@@ -33,6 +33,9 @@ import java.util.concurrent.LinkedBlockingQueue;
  */
 public final class HealthConnectRoundRobinScheduler {
     private static final String TAG = "HealthConnectScheduler";
+    // A worker can outlive its queue when the foreground user changes.
+    private static final Runnable NO_OP = () -> {};
+
     private final ConcurrentSkipListMap<Integer, Queue<Runnable>> mTasks =
             new ConcurrentSkipListMap<>();
     private final Object mLock = new Object();
@@ -68,6 +71,9 @@ public final class HealthConnectRoundRobinScheduler {
     Runnable getNextTask() {
         synchronized (mLock) {
             if (mLastKeyUsed == null) {
+                if (mTasks.isEmpty()) {
+                    return NO_OP;
+                }
                 mLastKeyUsed = mTasks.firstKey();
             }
 
@@ -91,7 +97,8 @@ public final class HealthConnectRoundRobinScheduler {
                 return entry.getValue().poll();
             }
 
-            throw new InternalError("Task scheduled but none found");
+            // The task can be missing if it was cleared or ignored due to a user switch.
+            return NO_OP;
         }
     }
 
